@@ -257,7 +257,7 @@ void KnobProvisioner::HandleEvent(const Event& event) {
         }
         case EventKind::Restore: {
             const std::wstring detail =
-                L"Factory media bindings written (payloads not yet hardware-validated)";
+                L"Factory media bindings written (volume down / mute / volume up)";
             KnobBindingSet bindings = FactoryMediaBindings();
             HandleScan(&bindings, &detail);
             break;

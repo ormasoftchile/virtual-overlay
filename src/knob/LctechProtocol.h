@@ -79,7 +79,7 @@ struct KnobBindingSet {
     KnobBinding clockwise;
 };
 
-// Physically validated Windows defaults:
+// Physically validated Windows defaults (2026-12-31):
 //   CCW -> Ctrl+Win+Left (previous virtual desktop)
 //   Push -> Win+Shift+S (Snipping Tool)
 //   CW  -> Ctrl+Win+Right (next virtual desktop)
@@ -87,8 +87,8 @@ KnobBindingSet DefaultWindowsBindings();
 
 // Factory-style multimedia bindings used by "Restore default bindings":
 //   CCW -> Volume down, Push -> Mute, CW -> Volume up.
-// IMPORTANT: these payload prefixes come from reference documentation and
-// have NOT been physically validated on our hardware. See docs/lctech-knob.md.
+// Physically validated on our hardware on 2026-12-31 (all three actions).
+// See docs/lctech-knob.md.
 KnobBindingSet FactoryMediaBindings();
 
 // --- Shortcut string parsing (config <-> HID usage) -------------------------

@@ -968,9 +968,9 @@ static void TestRestoreFactoryWritesMediaPayloads() {
                 "restore writes the factory media bindings");
     EXPECT_TRUE(WaitForStatus(provisioner, [](const KnobStatus& status) {
                     return status.detail == std::wstring(
-                        L"Factory media bindings written (payloads not yet hardware-validated)");
+                        L"Factory media bindings written (volume down / mute / volume up)");
                 }),
-                "status warns that the factory payloads are not hardware-validated");
+                "status names the factory bindings that were written");
 
     provisioner.Stop();
 }

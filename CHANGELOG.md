@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   *Reapply* and *Restore factory* actions, and a 33-test suite that runs against
   a fake HID transport (no hardware needed). Protocol notes and the manual
   acceptance checklist live in `docs/lctech-knob.md` and
-  `docs/lctech-knob-acceptance.md`; the factory media-key payloads are not yet
-  hardware-validated.
+  `docs/lctech-knob-acceptance.md`; all 8 physical acceptance steps passed on
+  2026-12-31, including the factory media-key payloads (volume down / mute /
+  volume up).
 
 ## [1.1.0] - 2026-10-13
 

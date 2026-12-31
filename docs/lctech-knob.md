@@ -46,7 +46,7 @@ Native Windows HID APIs prepend the report ID byte, so the buffer written via
 to the length reported by the HID capabilities (`OutputReportByteLength`).
 The payload is never shifted or truncated.
 
-### Default Windows bindings (physically validated)
+### Default Windows bindings (physically validated 2026-12-31)
 
 | Action | Shortcut | Payload prefix |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ The payload is never shifted or truncated.
 All three were confirmed working on the physical device; no commit command is
 required — configuration takes effect immediately.
 
-### Restore-default (factory media) bindings — NOT hardware-validated
+### Restore-default (factory media) bindings (hardware-validated 2026-12-31)
 
 "Restore factory media keys" writes the reference multimedia payloads:
 
@@ -67,10 +67,9 @@ required — configuration takes effect immediately.
 | Mute | `02 01 66 00 10 00 00` |
 | Volume up | `02 01 67 00 80 00 00` |
 
-These payload prefixes come from reference documentation and have **not been
-physically validated** on our hardware (the validated keyboard bindings
-above were). The distinction is kept explicit in code comments, tests and the
-settings UI. No factory-reset command is issued.
+Confirmed on the physical device on 2026-12-31: counter-clockwise = volume
+down, push = mute, clockwise = volume up. No factory-reset command is issued;
+the payloads are written like any other binding.
 
 ## Device lifecycle
 
@@ -132,5 +131,6 @@ failures, cancellation, prompt stop, handle disposal, disabled integration,
 resume and `WM_DEVICECHANGE` parsing.
 
 Physical acceptance testing is documented separately in
-`docs/lctech-knob-acceptance.md` and must be performed by the owner; no
-physical test is claimed as passed without hardware evidence.
+`docs/lctech-knob-acceptance.md`; all 8 steps were performed by the owner on
+physical hardware on 2026-12-31 and the observed results are recorded there.
+No physical test is claimed as passed without hardware evidence.
