@@ -48,10 +48,13 @@ Observed behaviour (owner, on physical hardware):
 | 5 | Programming status returned to "configured" after each return; no lingering "failed" state. |
 | 6 | Ordinary volume/mute keys behaved normally while the integration was enabled. |
 | 7 | Sleep → resume → the knob was reprogrammed automatically, then one further KVM switch cycle also worked. |
-| 8 | Restore factory → CCW = volume down, push = mute, CW = volume up, exactly as intended. **First hardware validation of the factory payloads.** |
+| 8 | Restore factory → CCW = volume down, push = mute, CW = volume up, exactly as intended. **First hardware validation of the factory payloads.** The owner then reapplied the configuration and the desktop shortcuts returned, so the return path of step 8 is also confirmed. |
 
-After step 8 the knob is left in factory media-key mode; **Enable + Apply**
-(or **Reapply configuration**) puts the desktop shortcuts back.
+Step 8's restore leaves the knob in factory media-key mode at that point in the
+procedure; re-enabling + Apply (or **Reapply configuration**) puts the desktop
+shortcuts back. Note that Virtual Overlay cannot read the knob's configuration
+back — the protocol has no readback — so the app only ever reports what it last
+successfully wrote.
 
 Known limitations to be aware of during testing (see `docs/lctech-knob.md`):
 
