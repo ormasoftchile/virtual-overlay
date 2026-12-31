@@ -1,6 +1,7 @@
 #include "SettingsWindow.h"
 #include "SettingsPages.h"
 #include "../utils/Logger.h"
+#include "../knob/KnobProvisioner.h"
 #include "../overlay/OverlayWindow.h"
 #include "../overlay/OverlayConfig.h"
 #include <windowsx.h>
@@ -212,8 +213,11 @@ bool SettingsWindow::CreateTabControl() {
     tie.pszText = const_cast<LPWSTR>(L"Presenter");
     TabCtrl_InsertItem(m_hTabControl, 3, &tie);
 
-    tie.pszText = const_cast<LPWSTR>(L"About");
+    tie.pszText = const_cast<LPWSTR>(L"Knob");
     TabCtrl_InsertItem(m_hTabControl, 4, &tie);
+
+    tie.pszText = const_cast<LPWSTR>(L"About");
+    TabCtrl_InsertItem(m_hTabControl, 5, &tie);
 
     return true;
 }
@@ -235,9 +239,11 @@ bool SettingsWindow::CreatePages() {
     m_hPageOverlay = SettingsPages::CreateOverlayPage(m_hwnd, m_hInstance, rcTab);
     m_hPageFlip = SettingsPages::CreateFlipPage(m_hwnd, m_hInstance, rcTab);
     m_hPagePresenter = SettingsPages::CreatePresenterPage(m_hwnd, m_hInstance, rcTab);
+    m_hPageKnob = SettingsPages::CreateKnobPage(m_hwnd, m_hInstance, rcTab);
     m_hPageAbout = SettingsPages::CreateAboutPage(m_hwnd, m_hInstance, rcTab);
 
-    return m_hPageGeneral && m_hPageOverlay && m_hPageFlip && m_hPagePresenter && m_hPageAbout;
+    return m_hPageGeneral && m_hPageOverlay && m_hPageFlip && m_hPagePresenter &&
+           m_hPageKnob && m_hPageAbout;
 }
 
 bool SettingsWindow::CreateButtons() {
@@ -309,7 +315,8 @@ bool SettingsWindow::UpdateFont(UINT dpi) {
 
 void SettingsWindow::CapturePageLayout() {
     m_pageControls.clear();
-    for (HWND page : { m_hPageGeneral, m_hPageOverlay, m_hPageFlip, m_hPagePresenter, m_hPageAbout }) {
+    for (HWND page : { m_hPageGeneral, m_hPageOverlay, m_hPageFlip, m_hPagePresenter,
+                       m_hPageKnob, m_hPageAbout }) {
         for (HWND control = GetWindow(page, GW_CHILD); control; control = GetWindow(control, GW_HWNDNEXT)) {
             RECT bounds = {};
             GetWindowRect(control, &bounds);
@@ -347,7 +354,8 @@ void SettingsWindow::LayoutControls() {
     RECT pageBounds = { 0, 0, tabWidth, tabHeight };
     TabCtrl_AdjustRect(m_hTabControl, FALSE, &pageBounds);
     MapWindowPoints(m_hTabControl, m_hwnd, reinterpret_cast<LPPOINT>(&pageBounds), 2);
-    for (HWND page : { m_hPageGeneral, m_hPageOverlay, m_hPageFlip, m_hPagePresenter, m_hPageAbout }) {
+    for (HWND page : { m_hPageGeneral, m_hPageOverlay, m_hPageFlip, m_hPagePresenter,
+                       m_hPageKnob, m_hPageAbout }) {
         if (page) {
             SetWindowPos(page, nullptr, pageBounds.left, pageBounds.top,
                          pageBounds.right - pageBounds.left, pageBounds.bottom - pageBounds.top,
@@ -459,7 +467,8 @@ LRESULT SettingsWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             m_hFont = nullptr;
             m_hTabControl = nullptr;
             m_hBtnOK = m_hBtnCancel = m_hBtnApply = nullptr;
-            m_hPageGeneral = m_hPageOverlay = m_hPageFlip = m_hPagePresenter = m_hPageAbout = nullptr;
+            m_hPageGeneral = m_hPageOverlay = m_hPageFlip = m_hPagePresenter = m_hPageKnob =
+            m_hPageAbout = nullptr;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             break;
 
@@ -491,6 +500,9 @@ void SettingsWindow::ShowPage(SettingsTab tab) {
         case SettingsTab::Presenter:
             hPage = m_hPagePresenter;
             break;
+        case SettingsTab::Knob:
+            hPage = m_hPageKnob;
+            break;
         case SettingsTab::About:
             hPage = m_hPageAbout;
             break;
@@ -511,6 +523,7 @@ void SettingsWindow::HideAllPages() {
     if (m_hPageOverlay) ShowWindow(m_hPageOverlay, SW_HIDE);
     if (m_hPageFlip) ShowWindow(m_hPageFlip, SW_HIDE);
     if (m_hPagePresenter) ShowWindow(m_hPagePresenter, SW_HIDE);
+    if (m_hPageKnob) ShowWindow(m_hPageKnob, SW_HIDE);
     if (m_hPageAbout) ShowWindow(m_hPageAbout, SW_HIDE);
 }
 
@@ -555,6 +568,7 @@ void SettingsWindow::LoadSettingsToUI() {
     SettingsPages::LoadOverlaySettings(m_hPageOverlay, m_workingConfig.overlay, m_workingConfig.monitors);
     SettingsPages::LoadFlipSettings(m_hPageFlip, m_workingConfig.flip, m_workingConfig.monitors);
     SettingsPages::LoadPresenterSettings(m_hPagePresenter, m_workingConfig.presenter);
+    SettingsPages::LoadKnobSettings(m_hPageKnob, m_workingConfig.knob);
 }
 
 void SettingsWindow::SaveSettingsFromUI() {
@@ -562,10 +576,22 @@ void SettingsWindow::SaveSettingsFromUI() {
     SettingsPages::SaveOverlaySettings(m_hPageOverlay, m_workingConfig.overlay, m_workingConfig.monitors);
     SettingsPages::SaveFlipSettings(m_hPageFlip, m_workingConfig.flip, m_workingConfig.monitors);
     SettingsPages::SavePresenterSettings(m_hPagePresenter, m_workingConfig.presenter);
+    SettingsPages::SaveKnobSettings(m_hPageKnob, m_workingConfig.knob);
 }
 
 bool SettingsWindow::ValidateSettings() {
     return Config::Instance().Validate(m_workingConfig);
+}
+
+void SettingsWindow::OnKnobReapply() {
+    // Persist the currently edited shortcuts, then write them to the knob.
+    OnApply();
+    Knob::KnobProvisioner::Instance().RequestReapply();
+}
+
+void SettingsWindow::OnKnobStatusChanged() {
+    if (!m_hwnd) return;
+    SettingsPages::UpdateKnobStatus(m_hPageKnob, Knob::KnobProvisioner::Instance().GetStatus());
 }
 
 void SettingsWindow::PreviewOverlay() {

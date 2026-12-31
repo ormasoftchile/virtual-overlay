@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **LCTECH rotary knob support** - New Settings → **Knob** tab programs a
+  compatible USB rotary knob (product `LCKEY`, VID `0x1189`/PID `0x8890`) as a
+  physical virtual-desktop controller: turn counter-clockwise for the previous
+  desktop, push for the Snipping Tool, turn clockwise for the next desktop. The
+  device configuration is volatile, so Virtual Overlay re-applies it on startup,
+  USB reconnect, system resume and settings changes - the intended use is a knob
+  that loses its bindings on every KVM switch. Opt-in and disabled by default,
+  with editable shortcuts, live connection/programming status, explicit
+  *Reapply* and *Restore factory* actions, and a 33-test suite that runs against
+  a fake HID transport (no hardware needed). Protocol notes and the manual
+  acceptance checklist live in `docs/lctech-knob.md` and
+  `docs/lctech-knob-acceptance.md`; the factory media-key payloads are not yet
+  hardware-validated.
+
 ## [1.1.0] - 2026-10-13
 
 ### Added

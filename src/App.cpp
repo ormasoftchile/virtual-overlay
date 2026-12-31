@@ -8,6 +8,7 @@
 #include "display/FlipManager.h"
 #include "presenter/PresenterController.h"
 #include "settings/SettingsWindow.h"
+#include "knob/KnobProvisioner.h"
 #include "tray/TrayIcon.h"
 #include <algorithm>
 #include <cwctype>
@@ -133,6 +134,10 @@ bool App::Init(HINSTANCE hInstance, HWND hMainWnd) {
     // Initialize native speech-following Presenter
     PresenterController::Instance().Init(m_hInstance, m_hMainWnd);
 
+    // LCTECH rotary knob: Start() registers HID arrival/removal notifications
+    // before its initial enumeration, so no interface can be missed.
+    Knob::KnobProvisioner::Instance().Start(m_hMainWnd, config.knob);
+
     // Register flip toggle hotkey
     UINT flipMods = 0, flipVk = 0;
     if (ParseHotkeyString(config.flip.toggleHotkey, flipMods, flipVk)) {
@@ -207,6 +212,10 @@ void App::Shutdown() {
 
     // Shutdown flip (teleprompter mirror)
     FlipManager::Instance().Shutdown();
+
+    // Shutdown rotary knob provisioning: cancels in-flight attempts and
+    // revokes the device notification registration.
+    Knob::KnobProvisioner::Instance().Stop();
 
     // Shutdown overlay first (depends on VirtualDesktop)
     if (m_overlayEnabled) {
@@ -407,6 +416,9 @@ void App::OnSettingsChanged() {
     FlipManager::Instance().ApplySettings();
     PresenterController::Instance().ApplySettings();
 
+    // Re-apply rotary knob integration (enable/disable, edited shortcuts)
+    Knob::KnobProvisioner::Instance().ApplyConfig(config.knob);
+
     // Re-register hotkeys
     if (m_hMainWnd) {
         UnregisterHotKey(m_hMainWnd, HOTKEY_OVERLAY_TOGGLE);
@@ -444,6 +456,23 @@ void App::OnDesktopPollTimer() {
     if (++s_posCheckTick % 4 == 0) {
         OverlayWindow::Instance().CheckPosition();
     }
+}
+
+void App::OnDeviceChange(WPARAM wParam, LPARAM lParam) {
+    Knob::KnobProvisioner::Instance().OnDeviceChange(wParam, lParam);
+}
+
+bool App::OnPowerBroadcast(WPARAM wParam) {
+    if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND ||
+        wParam == PBT_APMRESUMECRITICAL) {
+        Knob::KnobProvisioner::Instance().OnPowerResume();
+        return true;
+    }
+    return false;
+}
+
+void App::OnKnobStatusChanged() {
+    SettingsWindow::Instance().OnKnobStatusChanged();
 }
 
 bool App::InitSettings() {

@@ -1,6 +1,7 @@
 #include "SettingsPages.h"
 #include "SettingsWindow.h"
 #include "../utils/Monitor.h"
+#include "../knob/KnobProvisioner.h"
 #include "../presenter/AudioInputManager.h"
 #include "../presenter/OfflineSpeechRecognizer.h"
 #include "../presenter/PresenterController.h"
@@ -124,6 +125,16 @@ static LRESULT CALLBACK PageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
 
             if (wmId == IDC_PRES_RESET_POS && wmEvent == BN_CLICKED) {
                 PresenterController::Instance().ResetToStart();
+                return 0;
+            }
+
+            // LCTECH rotary knob: explicit provisioning actions
+            if (wmId == IDC_KNOB_REAPPLY && wmEvent == BN_CLICKED) {
+                SettingsWindow::Instance().OnKnobReapply();
+                return 0;
+            }
+            if (wmId == IDC_KNOB_RESTORE && wmEvent == BN_CLICKED) {
+                Knob::KnobProvisioner::Instance().RequestRestoreFactory();
                 return 0;
             }
 
@@ -686,6 +697,129 @@ void SettingsPages::SaveFlipSettings(HWND hPage, FlipConfig& config, MonitorSett
     if (anyCheckedNow) {
         config.enabled = true;
     }
+}
+
+// =============================================================================
+// Knob Page (LCTECH programmable rotary knob)
+// =============================================================================
+
+HWND SettingsPages::CreateKnobPage(HWND hParent, HINSTANCE hInstance, const RECT& rcPage) {
+    RegisterPageClass(hInstance);
+
+    HWND hPage = CreateWindowExW(
+        WS_EX_CONTROLPARENT, PAGE_CLASS, nullptr,
+        WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+        rcPage.left, rcPage.top,
+        rcPage.right - rcPage.left,
+        rcPage.bottom - rcPage.top,
+        hParent, nullptr, hInstance, nullptr
+    );
+
+    if (!hPage) return nullptr;
+
+    int y = 14;
+    int x = 20;
+    int ctrlH = 20;
+    int spacing = 24;
+
+    CreateCheckbox(hPage, hInstance, IDC_KNOB_ENABLE,
+                   L"Enable LCTECH rotary knob (programs it automatically whenever it connects)",
+                   x, y, 570, ctrlH);
+    y += spacing + 4;
+
+    CreateLabel(hPage, hInstance, IDC_KNOB_CCW_LABEL,
+                L"Turn counter-clockwise (previous virtual desktop):", x, y, 300, ctrlH);
+    CreateEdit(hPage, hInstance, IDC_KNOB_CCW_EDIT, x + 310, y, 170, ctrlH);
+    y += spacing;
+
+    CreateLabel(hPage, hInstance, IDC_KNOB_PUSH_LABEL,
+                L"Push button (Snipping Tool):", x, y, 300, ctrlH);
+    CreateEdit(hPage, hInstance, IDC_KNOB_PUSH_EDIT, x + 310, y, 170, ctrlH);
+    y += spacing;
+
+    CreateLabel(hPage, hInstance, IDC_KNOB_CW_LABEL,
+                L"Turn clockwise (next virtual desktop):", x, y, 300, ctrlH);
+    CreateEdit(hPage, hInstance, IDC_KNOB_CW_EDIT, x + 310, y, 170, ctrlH);
+    y += spacing + 6;
+
+    CreateLabel(hPage, hInstance, IDC_KNOB_CONN_STATUS, L"Connection: not queried yet",
+                x, y, 570, ctrlH);
+    y += 20;
+    CreateLabel(hPage, hInstance, IDC_KNOB_PROG_STATUS, L"Programming: idle",
+                x, y, 570, ctrlH);
+    y += spacing + 4;
+
+    CreateButton(hPage, hInstance, IDC_KNOB_REAPPLY, L"Reapply configuration",
+                 x, y, 160, 26);
+    CreateButton(hPage, hInstance, IDC_KNOB_RESTORE, L"Restore factory media keys",
+                 x + 170, y, 190, 26);
+    y += 32;
+
+    CreateLabel(hPage, hInstance, IDC_KNOB_HINT,
+                L"Reapply saves your edited shortcuts and writes them to the knob now.\n"
+                L"Restore writes the factory volume/mute bindings (payloads not yet hardware-\n"
+                L"validated); while enabled, reconnects re-apply the shortcuts above.",
+                x, y, 570, 54);
+
+    return hPage;
+}
+
+void SettingsPages::LoadKnobSettings(HWND hPage, const KnobConfig& config) {
+    if (!hPage) return;
+
+    CheckDlgButton(hPage, IDC_KNOB_ENABLE, config.enabled ? BST_CHECKED : BST_UNCHECKED);
+    SetDlgItemTextW(hPage, IDC_KNOB_CCW_EDIT, config.counterClockwise.c_str());
+    SetDlgItemTextW(hPage, IDC_KNOB_PUSH_EDIT, config.push.c_str());
+    SetDlgItemTextW(hPage, IDC_KNOB_CW_EDIT, config.clockwise.c_str());
+    UpdateKnobStatus(hPage, Knob::KnobProvisioner::Instance().GetStatus());
+}
+
+void SettingsPages::SaveKnobSettings(HWND hPage, KnobConfig& config) {
+    if (!hPage) return;
+
+    config.enabled = (IsDlgButtonChecked(hPage, IDC_KNOB_ENABLE) == BST_CHECKED);
+
+    wchar_t buffer[64] = {};
+    GetDlgItemTextW(hPage, IDC_KNOB_CCW_EDIT, buffer, 64);
+    if (wcslen(buffer) > 0) config.counterClockwise = buffer;
+    GetDlgItemTextW(hPage, IDC_KNOB_PUSH_EDIT, buffer, 64);
+    if (wcslen(buffer) > 0) config.push = buffer;
+    GetDlgItemTextW(hPage, IDC_KNOB_CW_EDIT, buffer, 64);
+    if (wcslen(buffer) > 0) config.clockwise = buffer;
+}
+
+void SettingsPages::UpdateKnobStatus(HWND hPage, const Knob::KnobStatus& status) {
+    if (!hPage) return;
+
+    SetDlgItemTextW(hPage, IDC_KNOB_CONN_STATUS,
+                    status.devicePresent ? L"Connection: knob connected"
+                                         : L"Connection: knob not found");
+
+    std::wstring program;
+    switch (status.state) {
+        case Knob::KnobProgramState::Disabled:
+            program = L"Programming: disabled (no automatic programming)";
+            break;
+        case Knob::KnobProgramState::Searching:
+            program = L"Programming: waiting for the knob to connect";
+            break;
+        case Knob::KnobProgramState::Provisioning:
+            program = L"Programming: writing configuration reports...";
+            break;
+        case Knob::KnobProgramState::Provisioned:
+            program = L"Programming: configured (USB writes confirmed; no readback)";
+            if (status.provisionCount > 0) {
+                wchar_t count[48] = {};
+                swprintf_s(count, L" - %u sequence(s)", status.provisionCount);
+                program += count;
+            }
+            break;
+        case Knob::KnobProgramState::Failed:
+            program = L"Programming: failed - " +
+                      (status.detail.empty() ? std::wstring(L"unknown error") : status.detail);
+            break;
+    }
+    SetDlgItemTextW(hPage, IDC_KNOB_PROG_STATUS, program.c_str());
 }
 
 // =============================================================================

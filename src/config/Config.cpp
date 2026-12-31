@@ -329,6 +329,22 @@ bool Config::Load(const std::wstring& filePath) {
                 }
             }
         }
+
+        // LCTECH rotary knob integration (opt-in; defaults match the
+        // physically validated Windows bindings)
+        if (j.contains("knob") && j["knob"].is_object()) {
+            const auto& k = j["knob"];
+            if (k.contains("enabled")) m_config.knob.enabled = k["enabled"].get<bool>();
+            if (k.contains("counterClockwise") && k["counterClockwise"].is_string()) {
+                m_config.knob.counterClockwise = Utf8ToWide(k["counterClockwise"].get<std::string>());
+            }
+            if (k.contains("push") && k["push"].is_string()) {
+                m_config.knob.push = Utf8ToWide(k["push"].get<std::string>());
+            }
+            if (k.contains("clockwise") && k["clockwise"].is_string()) {
+                m_config.knob.clockwise = Utf8ToWide(k["clockwise"].get<std::string>());
+            }
+        }
         
         // Migrate hotkeys that collided with VS Code defaults to the new key bindings
         if (m_config.general.settingsHotkey == L"Ctrl+Shift+O") m_config.general.settingsHotkey = L"Ctrl+Shift_Q";
@@ -448,6 +464,11 @@ bool Config::Save(const std::wstring& filePath) {
                 { "normY", anchor.normY }
             };
         }
+        
+        j["knob"]["enabled"] = m_config.knob.enabled;
+        j["knob"]["counterClockwise"] = WideToUtf8(m_config.knob.counterClockwise);
+        j["knob"]["push"] = WideToUtf8(m_config.knob.push);
+        j["knob"]["clockwise"] = WideToUtf8(m_config.knob.clockwise);
         
         // Write to temp file first, then rename (atomic save)
         fs::path tempPath = path;
