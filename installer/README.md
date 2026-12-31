@@ -31,7 +31,25 @@ Build `Package.wxs` only. It is the only installer definition used for releases.
 ```powershell
 .\build.ps1 -SkipSign       # build EXE + MSI, no signing
 .\build.ps1                  # build EXE + MSI + sign both (requires Certum SimplySign)
+.\build.ps1 -SkipSign -UiAccess   # build EXE + MSI unsigned, but uiAccess-ready
 ```
+
+If you sign the artifacts yourself, use `-SkipSign -UiAccess`. The EXE must be
+signed **before** the MSI is packaged, because the MSI embeds a copy of the EXE
+as it is on disk at package time. Do **not** rerun `build.ps1` afterwards — that
+would relink the EXE and strip the signature.
+
+```powershell
+.\build.ps1 -SkipSign -UiAccess                      # 1. build EXE (uiAccess) + MSI, unsigned
+signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a build\Release\virtual-overlay.exe   # 2. sign the EXE
+cd installer                                        # 3. repackage the now-signed EXE
+wix build Package.wxs -ext WixToolset.Util.wixext -o VirtualOverlay.msi
+cd ..
+signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a installer\VirtualOverlay.msi        # 4. sign the MSI
+```
+
+An unsigned `-UiAccess` build will not launch from `build\`; install the signed
+MSI to run it.
 
 ### Manual (from the installer/ directory)
 

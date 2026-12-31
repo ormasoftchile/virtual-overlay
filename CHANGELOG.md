@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-31
 
 ### Added
 - **LCTECH rotary knob support** - New Settings → **Knob** tab programs a
@@ -98,7 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows 10 (1803+)
 - Windows 11 (all versions including 24H2 preview builds)
 
-[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.0
 [1.3.1]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.1
 [1.3.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.2.0

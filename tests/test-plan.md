@@ -1,7 +1,7 @@
 # Virtual Overlay Test Plan
 
-**Version**: 1.3.1  
-**Last Updated**: February 4, 2026
+**Version**: 1.4.0  
+**Last Updated**: December 31, 2026
 
 ## Overview
 
