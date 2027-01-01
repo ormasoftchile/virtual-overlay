@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2027-01-01
+
+### Fixed
+- **Tray icon missing from the taskbar** - Installed builds were never promoted
+  out of the Windows 11 hidden-icon overflow. Explorer records a tray icon's
+  executable under `HKCU\Control Panel\NotifyIconSettings` in known-folder GUID
+  form for installed applications
+  (`{6D809377-6AF0-444B-8957-A3773F02200E}\VirtualOverlay\virtual-overlay.exe`) but
+  as a literal path for development builds, and only the literal form was ever
+  compared - so `IsPromoted` was never written for an installed executable and
+  Windows 11 kept the icon in the overflow. The stored path is now resolved
+  before comparing, every matching entry is promoted, promotion is retried for a
+  moment (Explorer creates the entry lazily) and stops as soon as it succeeds,
+  the icon is never given up on when the shell is not ready yet, and it is
+  restored after an Explorer restart.
+- **No "launch after install" option** - Setup now offers **Launch Virtual
+  Overlay** on the completion page, checked by default, and starts the
+  application through ShellExecute. The previous launch action used
+  CreateProcess, which Windows rejects for a `uiAccess="true"` executable
+  (ERROR_ELEVATION_REQUIRED, "The requested operation requires elevation"), so
+  it silently did nothing. The installer also gains a real setup wizard - the
+  MSI previously had no dialog set at all, because the `ui:WixUI` reference only
+  existed in the deprecated `Product.wxs`.
+
 ## [1.4.0] - 2026-12-31
 
 ### Added
@@ -98,7 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows 10 (1803+)
 - Windows 11 (all versions including 24H2 preview builds)
 
-[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.1
 [1.4.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.0
 [1.3.1]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.1
 [1.3.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.0
