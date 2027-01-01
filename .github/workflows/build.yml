@@ -36,7 +36,7 @@ jobs:
       working-directory: installer
       run: |
         wix extension add WixToolset.Util.wixext/5.0.1
-        wix build Package.wxs -ext WixToolset.Util.wixext -o VirtualOverlay.msi
+        wix build Package.wxs -arch x64 -ext WixToolset.Util.wixext -o VirtualOverlay.msi
 
     - name: Upload MSI Artifact
       uses: actions/upload-artifact@v4
