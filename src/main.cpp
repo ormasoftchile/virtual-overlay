@@ -191,6 +191,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 VirtualOverlay::App::Instance().OnDesktopPollTimer();
             } else if (wParam == VirtualOverlay::TIMER_TRAY_RETRY) {
                 VirtualOverlay::TrayIcon::Instance().OnRetryTimer();
+            } else if (wParam == VirtualOverlay::TIMER_TRAY_PROMOTE) {
+                VirtualOverlay::TrayIcon::Instance().OnPromoteTimer();
             } else if (wParam == VirtualOverlay::TIMER_FLIP_CURSOR) {
                 VirtualOverlay::FlipManager::Instance().OnCursorTimer();
             } else if (wParam == VirtualOverlay::TIMER_FLIP_DISPLAY_SETTLE) {

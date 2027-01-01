@@ -205,6 +205,7 @@ if (-not $SkipInstaller) {
         "build"
         "Package.wxs"
         "-arch", "x64"
+        "-ext", "WixToolset.UI.wixext"
         "-ext", "WixToolset.Util.wixext"
         "-o", "VirtualOverlay.msi"
     )

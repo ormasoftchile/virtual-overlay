@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
     <Package Name="Virtual Overlay"
              Manufacturer="Virtual Overlay"
-             Version="1.4.0.0"
+             Version="1.4.1.0"
              UpgradeCode="F8E3B5A1-7C2D-4E9F-B6A8-3D1C5E7F9A2B"
              Scope="perMachine">
 
@@ -21,7 +22,6 @@
 
         <Icon Id="AppIcon" SourceFile="..\res\icon.ico" />
         <Property Id="ARPPRODUCTICON" Value="AppIcon" />
-        <Property Id="ARPNOMODIFY" Value="1" />
 
         <!-- Per-machine under Program Files: required for the uiAccess EXE
              (teleprompter mirror above the Start menu / Task View). -->
@@ -81,11 +81,38 @@
 
         <StandardDirectory Id="ProgramMenuFolder" />
 
-        <CustomAction Id="LaunchApp"
-                      Directory="INSTALLFOLDER"
-                      ExeCommand="&quot;[INSTALLFOLDER]virtual-overlay.exe&quot;"
-                      Execute="immediate"
-                      Return="asyncNoWait" />
+        <!-- Setup wizard. WixUI_Minimal is used deliberately instead of
+             WixUI_InstallDir: this application is built with uiAccess="true", and
+             Windows only honours that flag for executables in a secure location
+             (Program Files / Program Files (x86) / System32). Offering a folder
+             choice would let the user install it somewhere the application then
+             refuses to start from ("A referral was returned from the server"). -->
+        <ui:WixUI Id="WixUI_Minimal" />
+
+        <!-- Completion page: offer to launch the application, ticked by default. -->
+        <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Virtual Overlay is installed." />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Virtual Overlay" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+        <Property Id="WixShellExecTarget" Value="[#VirtualOverlayExe]" />
+
+        <!-- Launch through ShellExecute, not CreateProcess: Windows refuses to
+             start a uiAccess="true" executable with CreateProcess
+             (ERROR_ELEVATION_REQUIRED, "The requested operation requires
+             elevation"), which is why the previous LaunchApp action silently did
+             nothing. Impersonate="yes" starts it as the interactive user. -->
+        <CustomAction Id="LaunchApplication"
+                      BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                      DllEntry="WixShellExec"
+                      Impersonate="yes"
+                      Return="ignore" />
+
+        <UI>
+            <Publish Dialog="ExitDialog"
+                     Control="Finish"
+                     Event="DoAction"
+                     Value="LaunchApplication"
+                     Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+        </UI>
 
         <Feature Id="MainFeature" Title="Virtual Overlay" Level="1">
             <ComponentRef Id="MainExecutable" />
@@ -96,12 +123,6 @@
             <ComponentRef Id="RuntimeNotices" />
             <ComponentRef Id="AutoStart" />
         </Feature>
-
-        <!-- Launch from the (non-elevated) UI sequence so the app does not run
-             with the installer's elevated token. -->
-        <InstallUISequence>
-            <Custom Action="LaunchApp" After="ExecuteAction" Condition="NOT Installed" />
-        </InstallUISequence>
 
     </Package>
 </Wix>
