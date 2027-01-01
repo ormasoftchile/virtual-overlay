@@ -9,6 +9,7 @@
 #include "presenter/PresenterController.h"
 #include "settings/SettingsWindow.h"
 #include "knob/KnobProvisioner.h"
+#include "knob/KnobStuckKeyRepair.h"
 #include "tray/TrayIcon.h"
 #include <algorithm>
 #include <cwctype>
@@ -138,6 +139,10 @@ bool App::Init(HINSTANCE hInstance, HWND hMainWnd) {
     // before its initial enumeration, so no interface can be missed.
     Knob::KnobProvisioner::Instance().Start(m_hMainWnd, config.knob);
 
+    // Release keys the knob pressed but never released (observed on hardware:
+    // a dropped key-up report makes Windows auto-repeat the shortcut).
+    Knob::KnobStuckKeyRepair::Instance().Start(m_hMainWnd, config.knob.enabled);
+
     // Register flip toggle hotkey
     UINT flipMods = 0, flipVk = 0;
     if (ParseHotkeyString(config.flip.toggleHotkey, flipMods, flipVk)) {
@@ -216,6 +221,7 @@ void App::Shutdown() {
     // Shutdown rotary knob provisioning: cancels in-flight attempts and
     // revokes the device notification registration.
     Knob::KnobProvisioner::Instance().Stop();
+    Knob::KnobStuckKeyRepair::Instance().Stop();
 
     // Shutdown overlay first (depends on VirtualDesktop)
     if (m_overlayEnabled) {
@@ -418,6 +424,7 @@ void App::OnSettingsChanged() {
 
     // Re-apply rotary knob integration (enable/disable, edited shortcuts)
     Knob::KnobProvisioner::Instance().ApplyConfig(config.knob);
+    Knob::KnobStuckKeyRepair::Instance().SetEnabled(config.knob.enabled);
 
     // Re-register hotkeys
     if (m_hMainWnd) {
@@ -527,7 +534,7 @@ void App::ShowAbout() {
     MessageBoxW(
         m_hMainWnd,
         L"Virtual Overlay\n"
-        L"Version 1.4.1\n\n"
+        L"Version 1.4.2\n\n"
         L"A Windows utility for virtual desktop overlay,\n"
         L"teleprompter screen flipping, and offline speech-following presenter.\n\n"
         L"Speech alignment adapted from TalkPrompter (\u00A9 2026 Sven Bosau, MIT).\n"

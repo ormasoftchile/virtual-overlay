@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <fstream>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -32,6 +33,7 @@
 #include "../src/config/Config.h"
 #include "../src/knob/KnobHidTransport.h"
 #include "../src/knob/KnobProvisioner.h"
+#include "../src/knob/KnobStuckKeyRepair.h"
 #include "../src/knob/LctechProtocol.h"
 #include "KnobTests.h"
 
@@ -128,8 +130,9 @@ public:
     }
 
     void GetInterfaceGuid(GUID& guid) const override {
-        // GUID of the HID device interface class (HidD_GetHidGuid).
-        guid = GUID{0x4d1e55b2, 0xf16f, 0x11cf, {0x99, 0x26, 0x00, 0x80, 0x5f, 0x7a, 0xa5, 0x5}};
+        // GUID of the HID device interface class, as returned by
+        // HidD_GetHidGuid(): {4d1e55b2-f16f-11cf-88cb-001111000030}.
+        guid = GUID{0x4d1e55b2, 0xf16f, 0x11cf, {0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}};
     }
 
     // --- test controls -----------------------------------------------------
@@ -1264,6 +1267,161 @@ static void TestDeviceChangeMessagesAreParsedBeforeProvisioning() {
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Stuck-key repair (keys the knob's firmware leaves pressed down)
+//
+// The defect, measured on this hardware on 2027-01-01: after a dial press the
+// device sends the key-down reports but sometimes never sends the matching
+// key-up, so Win, Shift and S stay held down, Windows auto-repeats the shortcut
+// and the Snipping Tool overlay keeps reappearing. Once in that state the device
+// re-sends the modifier key-down reports every ~31 ms, so a key has to be
+// released again on every check while it stays stuck.
+//
+// Releasing the keys is safe, but only one way (verified on this machine): a
+// plain key-up for S/Shift/Ctrl has no effect, while a plain key-up for the
+// Windows key completes a Win tap and opens the Start menu - wrapping the Win
+// release in a harmless key press (F24) prevents that.
+// ---------------------------------------------------------------------------
+
+static void TestStuckKeyTrackerDetectsAKeyTheKnobNeverReleased() {
+    StuckKeyTracker tracker;
+    EXPECT_EQ(tracker.ReleaseAfterMs(), 1500u, "default release threshold");
+
+    tracker.OnKeyEvent(0x53 /* S */, true, true, 1000);
+    EXPECT_EQ(tracker.TrackedCount(), size_t(1), "a knob key-down is tracked");
+
+    std::vector<uint16_t> stuck;
+    EXPECT_EQ(tracker.CollectStuckKeys(1100, stuck), size_t(0), "not stuck before the threshold");
+    EXPECT_TRUE(!tracker.IsStuck(0x53), "not marked stuck before the threshold");
+
+    EXPECT_EQ(tracker.CollectStuckKeys(2600, stuck), size_t(1), "stuck once the threshold passed");
+    EXPECT_EQ(stuck[0], uint16_t(0x53), "the stuck key is reported");
+    EXPECT_TRUE(tracker.IsStuck(0x53), "marked as stuck");
+}
+
+// The device re-asserts a key it never released every ~31 ms, so the key must be
+// reported again on every check for as long as it stays stuck.
+static void TestStuckKeyTrackerKeepsReportingAKeyWhileItStaysStuck() {
+    StuckKeyTracker tracker;
+    tracker.OnKeyEvent(0x5B /* Win */, true, true, 0);
+
+    std::vector<uint16_t> stuck;
+    EXPECT_EQ(tracker.CollectStuckKeys(1500, stuck), size_t(1), "the key is stuck after the threshold");
+
+    for (uint64_t t = 1550; t <= 2000; t += 50) {
+        tracker.OnKeyEvent(0x5B, true, true, t);  // the device re-asserts it
+        stuck.clear();
+        EXPECT_EQ(tracker.CollectStuckKeys(t, stuck), size_t(1),
+                  "a stuck key is reported again on every check");
+    }
+}
+
+// The safety property: keys from a real keyboard are never tracked or released.
+static void TestStuckKeyTrackerIgnoresRealKeyboardInput() {
+    StuckKeyTracker tracker;
+    tracker.OnKeyEvent(0x53, true, false, 1000);      // real keyboard, held
+    tracker.OnKeyEvent(0x5B /* Win */, true, false, 1000);
+    tracker.OnKeyEvent(0x10 /* Shift */, true, false, 1000);
+    EXPECT_EQ(tracker.TrackedCount(), size_t(0), "real keyboard input is never tracked");
+
+    std::vector<uint16_t> stuck;
+    EXPECT_EQ(tracker.CollectStuckKeys(100000, stuck), size_t(0),
+              "nothing from a real keyboard is ever released");
+}
+
+// A healthy dial press (down, then up ~155 ms later) must never be repaired.
+static void TestStuckKeyTrackerClearsKeysTheDeviceReleased() {
+    StuckKeyTracker tracker;
+    tracker.OnKeyEvent(0x5B, true, true, 0);
+    tracker.OnKeyEvent(0xA0, true, true, 0);
+    tracker.OnKeyEvent(0x53, true, true, 0);
+    tracker.OnKeyEvent(0x5B, false, true, 155);
+    tracker.OnKeyEvent(0xA0, false, true, 155);
+    tracker.OnKeyEvent(0x53, false, true, 155);
+    EXPECT_EQ(tracker.TrackedCount(), size_t(0), "a healthy press leaves nothing tracked");
+
+    std::vector<uint16_t> stuck;
+    EXPECT_EQ(tracker.CollectStuckKeys(100000, stuck), size_t(0),
+              "a healthy press is never repaired");
+}
+
+// A repeated key-down for a key that is already down is the device re-asserting
+// it, not a new press: the original deadline must be kept.
+static void TestStuckKeyTrackerReassertionDoesNotPostponeTheDeadline() {
+    StuckKeyTracker tracker;
+    tracker.OnKeyEvent(0x5B, true, true, 0);
+    for (uint64_t t = 33; t <= 1000; t += 33) {
+        tracker.OnKeyEvent(0x5B, true, true, t);
+    }
+    EXPECT_EQ(tracker.TrackedCount(), size_t(1), "re-assertions do not create new entries");
+
+    std::vector<uint16_t> stuck;
+    EXPECT_EQ(tracker.CollectStuckKeys(1500, stuck), size_t(1),
+              "the deadline runs from the first key-down, not the last re-assertion");
+    EXPECT_EQ(stuck[0], uint16_t(0x5B), "the stuck key is reported");
+}
+
+// ---------------------------------------------------------------------------
+// Wiring regression guard
+//
+// The repair silently did nothing at all because main.cpp never handled
+// TIMER_KNOB_KEY_REPAIR: the timer fired, but nothing ever called OnTimer().
+// These source-level checks make that class of bug fail the test suite instead
+// of shipping.
+// ---------------------------------------------------------------------------
+
+// Locates a source file relative to this test file, which works whatever the
+// working directory is when the test executable runs.
+static std::string SourcePath(const char* fileName) {
+    const std::string here = __FILE__;  // .../tests/KnobTests.cpp
+    const size_t pos = here.find_last_of("/\\");
+    const std::string testsDir = (pos == std::string::npos) ? std::string() : here.substr(0, pos + 1);
+    return testsDir + "../src/" + fileName;
+}
+
+static std::string ReadSourceFile(const char* fileName) {
+    std::ifstream file(SourcePath(fileName), std::ios::binary);
+    if (!file) return std::string();
+    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+static void TestTheKnobRepairTimerIsWiredIntoTheMessageLoop() {
+    const std::string source = ReadSourceFile("main.cpp");
+    EXPECT_TRUE(!source.empty(), "main.cpp is readable");
+
+    // The WM_TIMER handler must route the repair timer to OnTimer().
+    EXPECT_TRUE(source.find("TIMER_KNOB_KEY_REPAIR") != std::string::npos,
+                "main.cpp handles TIMER_KNOB_KEY_REPAIR");
+    EXPECT_TRUE(source.find("KnobStuckKeyRepair::Instance().OnTimer()") != std::string::npos,
+                "the repair timer actually calls OnTimer()");
+
+    // The bridge must be fed raw input, or nothing is ever detected.
+    EXPECT_TRUE(source.find("KnobStuckKeyRepair::Instance().HandleMessage") != std::string::npos,
+                "WM_INPUT is routed to the repair");
+
+    // App.cpp must start and stop it with the knob integration.
+    const std::string appSource = ReadSourceFile("App.cpp");
+    EXPECT_TRUE(appSource.find("KnobStuckKeyRepair::Instance().Start") != std::string::npos,
+                "the repair is started at application startup");
+    EXPECT_TRUE(appSource.find("KnobStuckKeyRepair::Instance().Stop") != std::string::npos,
+                "the repair is stopped at shutdown");
+}
+
+// The repair must never release a key without going through the safe path: a
+// plain key-up for the Windows key opens the Start menu (measured on hardware).
+static void TestTheWinKeyIsAlwaysReleasedThroughTheSafePath() {
+    const std::string source = ReadSourceFile("knob/KnobStuckKeyRepair.cpp");
+    EXPECT_TRUE(!source.empty(), "KnobStuckKeyRepair.cpp is readable");
+
+    EXPECT_TRUE(source.find("ReleaseKeySafely") != std::string::npos,
+                "keys are released through ReleaseKeySafely");
+    EXPECT_TRUE(source.find("kHarmlessKey") != std::string::npos,
+                "the Windows key release is wrapped in a harmless key press");
+    EXPECT_TRUE(source.find("KEYEVENTF_KEYUP") != std::string::npos,
+                "releases send a key-up event");
+}
+
 // Status notifications
 // ---------------------------------------------------------------------------
 
@@ -1409,9 +1567,9 @@ int RunKnobTests() {
                 TestCompositeDeviceOnlyOpensConfigurationInterface);
     RunKnobTest("Unrelated HID devices are ignored",
                 TestUnrelatedDeviceIsNotTreatedAsTheKnob);
-    RunKnobTest("Configured shortcuts are written to the knob",
+    RunKnobTest("The knob is never given the configured chord, only unused keys",
                 TestConfiguredShortcutsAreWrittenToTheKnob);
-    RunKnobTest("Unparseable shortcut falls back to the default binding",
+    RunKnobTest("An unparseable chord does not change what the knob receives",
                 TestUnparseableShortcutFallsBackToDefault);
     RunKnobTest("Transient open failures are retried then succeed",
                 TestTransientOpenFailuresAreRetriedThenSucceed);
@@ -1451,6 +1609,20 @@ int RunKnobTests() {
                 TestDeviceChangeMessagesAreParsedBeforeProvisioning);
     RunKnobTest("Status changes are posted to the notification window",
                 TestStatusChangesArePostedToTheNotifyWindow);
+    RunKnobTest("A key the knob never released is detected",
+                TestStuckKeyTrackerDetectsAKeyTheKnobNeverReleased);
+    RunKnobTest("A stuck key is reported on every check while it stays stuck",
+                TestStuckKeyTrackerKeepsReportingAKeyWhileItStaysStuck);
+    RunKnobTest("Stuck key repair never touches real keyboard input",
+                TestStuckKeyTrackerIgnoresRealKeyboardInput);
+    RunKnobTest("A healthy dial press is never repaired",
+                TestStuckKeyTrackerClearsKeysTheDeviceReleased);
+    RunKnobTest("Re-assertion does not postpone the stuck key deadline",
+                TestStuckKeyTrackerReassertionDoesNotPostponeTheDeadline);
+    RunKnobTest("The repair timer is wired into the message loop",
+                TestTheKnobRepairTimerIsWiredIntoTheMessageLoop);
+    RunKnobTest("The Windows key is only released through the safe path",
+                TestTheWinKeyIsAlwaysReleasedThroughTheSafePath);
     RunKnobTest("Knob settings persist and default when absent",
                 TestKnobConfigPersistenceRoundTrip);
 

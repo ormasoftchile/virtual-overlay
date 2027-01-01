@@ -39,6 +39,12 @@ enum ActionSlot : uint8_t {
     kSlotClockwise = 103,
 };
 
+// Function-key usages (HID Usage Tables, Keyboard/Keypad page). F13..F15 do
+// nothing in Windows, which is why the knob is programmed with them.
+constexpr uint8_t kKeyUsageF13 = 0x68;
+constexpr uint8_t kKeyUsageF14 = 0x69;
+constexpr uint8_t kKeyUsageF15 = 0x6A;
+
 enum KeyboardModifier : uint8_t {
     kModCtrl = 0x01,
     kModShift = 0x02,
@@ -83,7 +89,24 @@ struct KnobBindingSet {
 //   CCW -> Ctrl+Win+Left (previous virtual desktop)
 //   Push -> Win+Shift+S (Snipping Tool)
 //   CW  -> Ctrl+Win+Right (next virtual desktop)
+//
+// These are the shortcuts the *application* performs. They are no longer
+// written to the knob itself - see KnobKeyBindings() below.
 KnobBindingSet DefaultWindowsBindings();
+
+// Bindings written to the knob: unused function keys with no modifiers.
+//
+// The knob's firmware does not reliably release modifier keys. Measured on
+// hardware on 2027-01-01: after a press of the Win+Shift+S binding it kept
+// re-sending the Win and Shift key-down reports every 31 ms and never sent a
+// key-up, so Windows kept the modifiers held and auto-repeated the shortcut
+// indefinitely. Releasing those keys from the host is not safe either, because
+// releasing the Windows key completes a Win tap, which opens the Start menu.
+//
+// The knob is therefore never programmed with Win/Ctrl/Shift. It emits F13/F14/
+// F15, which do nothing in Windows, and the application performs the configured
+// shortcut when it sees one of them.
+KnobBindingSet KnobKeyBindings();
 
 // Factory-style multimedia bindings used by "Restore default bindings":
 //   CCW -> Volume down, Push -> Mute, CW -> Volume up.
@@ -96,6 +119,12 @@ KnobBindingSet FactoryMediaBindings();
 // Parses strings like "Ctrl+Win+Left" or "Win+Shift+S" into a modifier mask
 // and a HID keyboard usage. Returns false when the string cannot be parsed.
 bool ParseShortcut(const std::wstring& text, uint8_t& modifiers, uint8_t& keyUsage);
+
+// Parses the same strings into the Windows virtual keys to press, in press
+// order (modifiers first, the key last). Used to perform the shortcut from the
+// application, which sends it as a clean press+release. Returns false when the
+// string cannot be parsed.
+bool ParseShortcutToVirtualKeys(const std::wstring& text, std::vector<uint16_t>& keys);
 
 // --- Device validation ------------------------------------------------------
 

@@ -50,7 +50,7 @@ namespace Defaults {
 
     // App info
     inline const char* AppName = "Virtual Overlay";
-    inline const char* AppVersion = "1.4.1";
+    inline const char* AppVersion = "1.4.2";
     inline const wchar_t* ConfigFileName = L"config.json";
     inline const wchar_t* LogDirName = L"logs";
 

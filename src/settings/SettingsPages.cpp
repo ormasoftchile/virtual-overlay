@@ -757,8 +757,8 @@ HWND SettingsPages::CreateKnobPage(HWND hParent, HINSTANCE hInstance, const RECT
 
     CreateLabel(hPage, hInstance, IDC_KNOB_HINT,
                 L"Reapply saves your edited shortcuts and writes them to the knob now.\n"
-                L"Restore writes the factory volume/mute bindings (volume down / mute /\n"
-                L"volume up, validated on hardware); reconnects re-apply the shortcuts above.",
+                L"If the device ever leaves a key pressed down (a firmware defect), Virtual\n"
+                L"Overlay detects it and releases the key without side effects.",
                 x, y, 570, 54);
 
     return hPage;
@@ -1027,7 +1027,7 @@ HWND SettingsPages::CreateAboutPage(HWND hParent, HINSTANCE hInstance, const REC
     CreateLabel(hPage, hInstance, 0, L"Virtual Overlay", x, y, 200, 26);
     y += 30;
 
-    std::wstring version = L"Version: 1.4.1";
+    std::wstring version = L"Version: 1.4.2";
     CreateLabel(hPage, hInstance, IDC_ABOUT_VERSION, version.c_str(), x, y, 200, ctrlH);
     y += spacing;
 
