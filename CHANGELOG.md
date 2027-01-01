@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2027-01-01
+
+### Fixed
+- **The rotary knob could leave keys pressed down** - After a dial press the
+  device sometimes sends the key-down reports but never the matching key-up, so
+  Win, Shift and S stay held, Windows auto-repeats the shortcut and the Snipping
+  Tool overlay keeps reappearing (it returns right after a screenshot, Esc only
+  closes the current one, and only pressing the dial again stops it). Once stuck
+  the device also re-sends the modifier key-down reports every ~31 ms, so
+  releasing a key once is not enough. Virtual Overlay now watches raw input for
+  the knob's own keyboard device and releases any key that has been down without
+  a key-up for 1.5 s, and keeps releasing it while the device re-asserts it.
+  Only keys from the knob's device are touched, so normal typing is never
+  affected.
+  The Windows key needs care here and this was measured on hardware rather than
+  assumed: a plain Win key-up completes a Win tap and opens the Start menu,
+  which then swallowed the knob's dial presses as typed letters. The release is
+  therefore wrapped in a harmless key press (F24), which makes it part of a
+  chord - verified on the reporting machine, where the naive release opened the
+  Start menu and the wrapped one did not.
+- **The repair silently did nothing** - The timer that drives the repair was
+  never handled in the main window's message loop, so the detection ran but the
+  release never happened and the keys stayed pressed even after the dial was
+  unplugged. The timer is now wired, logs a heartbeat once a minute, and the
+  test suite fails if the wiring is broken again.
+
+### Notes
+- Programming the knob with unused function keys (F13/F14/F15) was tried as an
+  alternative and rejected: the device accepted the USB writes and then emitted
+  nothing at all, so the shortcuts remain written to the knob as before. The
+  findings, including the measurements, are documented in `docs/lctech-knob.md`.
+
 ## [1.4.1] - 2027-01-01
 
 ### Fixed
@@ -122,7 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows 10 (1803+)
 - Windows 11 (all versions including 24H2 preview builds)
 
-[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.2
 [1.4.1]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.1
 [1.4.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.0
 [1.3.1]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.1
