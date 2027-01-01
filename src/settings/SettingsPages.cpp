@@ -757,8 +757,8 @@ HWND SettingsPages::CreateKnobPage(HWND hParent, HINSTANCE hInstance, const RECT
 
     CreateLabel(hPage, hInstance, IDC_KNOB_HINT,
                 L"Reapply saves your edited shortcuts and writes them to the knob now.\n"
-                L"Restore writes the factory volume/mute bindings (volume down / mute /\n"
-                L"volume up, validated on hardware); reconnects re-apply the shortcuts above.",
+                L"If the device ever leaves a key pressed down (a firmware defect), Virtual\n"
+                L"Overlay detects it and releases the key without side effects.",
                 x, y, 570, 54);
 
     return hPage;

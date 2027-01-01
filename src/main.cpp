@@ -9,6 +9,7 @@
 #include "config/Config.h"
 #include "display/FlipManager.h"
 #include "knob/KnobProvisioner.h"
+#include "knob/KnobStuckKeyRepair.h"
 #include "presenter/PresenterController.h"
 #include "tray/TrayIcon.h"
 
@@ -193,6 +194,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 VirtualOverlay::TrayIcon::Instance().OnRetryTimer();
             } else if (wParam == VirtualOverlay::TIMER_TRAY_PROMOTE) {
                 VirtualOverlay::TrayIcon::Instance().OnPromoteTimer();
+            } else if (wParam == VirtualOverlay::Knob::TIMER_KNOB_KEY_REPAIR) {
+                // Releases keys the knob's firmware left pressed. Without this case
+                // the timer fires but nothing calls OnTimer(), which is how the
+                // repair silently did nothing at all.
+                VirtualOverlay::Knob::KnobStuckKeyRepair::Instance().OnTimer();
             } else if (wParam == VirtualOverlay::TIMER_FLIP_CURSOR) {
                 VirtualOverlay::FlipManager::Instance().OnCursorTimer();
             } else if (wParam == VirtualOverlay::TIMER_FLIP_DISPLAY_SETTLE) {
@@ -233,6 +239,13 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             // HID interface arrival/removal for the LCTECH rotary knob
             VirtualOverlay::App::Instance().OnDeviceChange(wParam, lParam);
             return TRUE;
+
+        case WM_INPUT:
+            // Raw keyboard input: releases keys the knob left pressed
+            if (VirtualOverlay::Knob::KnobStuckKeyRepair::Instance().HandleMessage(msg, wParam, lParam)) {
+                return 0;
+            }
+            break;
 
         case WM_POWERBROADCAST:
             // Re-provision the rotary knob after system resume

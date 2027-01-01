@@ -46,7 +46,7 @@ Native Windows HID APIs prepend the report ID byte, so the buffer written via
 to the length reported by the HID capabilities (`OutputReportByteLength`).
 The payload is never shifted or truncated.
 
-### Default Windows bindings (physically validated 2026-12-31)
+### Default Windows bindings written to the knob (physically validated 2026-12-31)
 
 | Action | Shortcut | Payload prefix |
 | --- | --- | --- |
@@ -56,6 +56,49 @@ The payload is never shifted or truncated.
 
 All three were confirmed working on the physical device; no commit command is
 required — configuration takes effect immediately.
+
+> **Note on "unused keys" (tested and rejected, 2027-01-01).** Writing F13/F14/F15
+> instead of these shortcuts was tried as a way to make the firmware defect below
+> harmless. The device accepted the USB writes and then emitted **nothing at
+> all** — a raw-input capture while the dial was used showed the user's own
+> keyboard sending events but the knob never sending a single one. The firmware
+> only accepts ordinary key usages; the function-key range is silently ignored.
+
+## Firmware defect: the knob does not release modifier keys
+
+Measured on the physical device on 2027-01-01, from the application's raw-input
+log while a user pressed the push button. This is why `KnobStuckKeyRepair` exists.
+
+1. A press of the `Win+Shift+S` binding sends the key-down reports but
+   **never sends the key-up**. Win, Shift and S stay held down, Windows
+   auto-repeats the shortcut, and the Snipping Tool overlay keeps reappearing -
+   it comes back right after the user takes a screenshot, Esc only closes the
+   current one, and only pressing the dial again (which produces a real key-up)
+   stops it.
+2. Once the device is in that state it **re-asserts the modifier key-down
+   reports every ~31 ms** (measured: 969 Shift-down and 969 Win-down reports in
+   30 seconds). Releasing a key once is therefore not enough - the device presses
+   it again immediately.
+
+### Releasing a stuck key is safe, but only one way
+
+Measured on this machine (2027-01-01), both strategies run from a verified-clean
+desktop state:
+
+| Strategy | Result |
+| --- | --- |
+| Win-down, then plain Win-up | **Start menu opened** - a Win tap |
+| Win-down, then F24-down, Win-up, F24-up | **Start menu stayed closed** |
+
+So a stuck Windows key can be released without side effects as long as a harmless
+key (F24, which does nothing in Windows) is held down across the release: Windows
+then treats it as part of a chord rather than a tap. A plain key-up for S, Shift
+or Ctrl needs no such care - it cannot type a character or open a menu.
+
+`KnobStuckKeyRepair` uses exactly that: it releases a knob key that has been down
+without a key-up for 1.5 s, wrapping the Windows key release in F24, and keeps
+releasing it every 50 ms while the device keeps re-asserting it. Only keys that
+came from the knob's own keyboard device are ever touched.
 
 ### Restore-default (factory media) bindings (hardware-validated 2026-12-31)
 
@@ -106,9 +149,10 @@ there is no readback, so the UI says "USB writes confirmed; no readback".
 | `src/knob/KnobHidTransport.h` | `IHidTransport` / `IHidConnection` abstraction (discovery + write) |
 | `src/knob/WindowsHidTransport.h/.cpp` | Windows implementation (SetupDi enumeration, hid.dll capabilities, `WriteFile`) |
 | `src/knob/KnobProvisioner.h/.cpp` | Device lifecycle, worker thread, retries, cancellation, status |
+| `src/knob/KnobStuckKeyRepair.h/.cpp` | Watches raw input for the knob's own keyboard device and releases keys the firmware left pressed (the Windows key release is wrapped in a harmless key press so it cannot open the Start menu); `StuckKeyTracker` is the unit-tested state machine |
 | `src/config/Config.h/.cpp` | `KnobConfig` (opt-in flag + three shortcut strings) persistence |
 | `src/settings/SettingsPages.*`, `SettingsWindow.*` | "Knob" settings tab: enable, statuses, Reapply, Restore, editable shortcuts |
-| `src/App.*`, `src/main.cpp` | Wiring: startup, `WM_DEVICECHANGE`, `WM_POWERBROADCAST`, status message |
+| `src/App.*`, `src/main.cpp` | Wiring: startup, `WM_DEVICECHANGE`, `WM_POWERBROADCAST`, `WM_INPUT`, status message |
 
 Integration is opt-in: nothing is written to the hardware until the user
 enables the checkbox. After that, reconnections are fully automatic.

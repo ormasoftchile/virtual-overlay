@@ -41,6 +41,16 @@ KnobBindingSet DefaultWindowsBindings() {
     return set;
 }
 
+KnobBindingSet KnobKeyBindings() {
+    KnobBindingSet set;
+    // Unused function keys, no modifiers: a stuck key here cannot open a menu,
+    // type a character or auto-repeat anything into Windows.
+    set.counterClockwise = KnobBinding{kBindingKeyboard, kSlotCounterClockwise, 0, 0, kKeyUsageF14};
+    set.push = KnobBinding{kBindingKeyboard, kSlotPush, 0, 0, kKeyUsageF13};
+    set.clockwise = KnobBinding{kBindingKeyboard, kSlotClockwise, 0, 0, kKeyUsageF15};
+    return set;
+}
+
 KnobBindingSet FactoryMediaBindings() {
     KnobBindingSet set;
     // Volume down: 02 01 65 00 00 01 00 ... (NOT physically validated)
@@ -148,6 +158,70 @@ bool ParseShortcut(const std::wstring& text, uint8_t& modifiers, uint8_t& keyUsa
         haveKey = true;
     }
     return haveKey;
+}
+
+namespace {
+
+// Maps a HID keyboard usage (Keyboard/Keypad page) to a Windows virtual key.
+// Covers the keys ParseShortcut accepts.
+bool VirtualKeyFromHidUsage(uint8_t usage, uint16_t& vkey) {
+    if (usage >= 0x04 && usage <= 0x1D) {          // A..Z
+        vkey = static_cast<uint16_t>(0x41 + (usage - 0x04));
+        return true;
+    }
+    if (usage >= 0x1E && usage <= 0x26) {          // 1..9
+        vkey = static_cast<uint16_t>(0x31 + (usage - 0x1E));
+        return true;
+    }
+    if (usage == 0x27) { vkey = 0x30; return true; }  // 0
+    if (usage >= 0x3A && usage <= 0x45) {          // F1..F12
+        vkey = static_cast<uint16_t>(0x70 + (usage - 0x3A));
+        return true;
+    }
+
+    switch (usage) {
+        case 0x28: vkey = 0x0D; return true;  // Enter
+        case 0x29: vkey = 0x1B; return true;  // Escape
+        case 0x2A: vkey = 0x08; return true;  // Backspace
+        case 0x2B: vkey = 0x09; return true;  // Tab
+        case 0x2C: vkey = 0x20; return true;  // Space
+        case 0x49: vkey = 0x2D; return true;  // Insert
+        case 0x4A: vkey = 0x24; return true;  // Home
+        case 0x4B: vkey = 0x21; return true;  // PageUp
+        case 0x4C: vkey = 0x2E; return true;  // Delete
+        case 0x4D: vkey = 0x23; return true;  // End
+        case 0x4E: vkey = 0x22; return true;  // PageDown
+        case 0x4F: vkey = 0x27; return true;  // Right
+        case 0x50: vkey = 0x25; return true;  // Left
+        case 0x51: vkey = 0x28; return true;  // Down
+        case 0x52: vkey = 0x26; return true;  // Up
+        default: break;
+    }
+    return false;
+}
+
+}  // namespace
+
+bool ParseShortcutToVirtualKeys(const std::wstring& text, std::vector<uint16_t>& keys) {
+    keys.clear();
+
+    uint8_t modifiers = 0;
+    uint8_t keyUsage = 0;
+    if (!ParseShortcut(text, modifiers, keyUsage)) return false;
+
+    // Press order matters: modifiers first, then the key.
+    if (modifiers & kModCtrl) keys.push_back(0x11);   // VK_CONTROL
+    if (modifiers & kModShift) keys.push_back(0x10);  // VK_SHIFT
+    if (modifiers & kModAlt) keys.push_back(0x12);    // VK_MENU
+    if (modifiers & kModWin) keys.push_back(0x5B);    // VK_LWIN
+
+    uint16_t keyVKey = 0;
+    if (!VirtualKeyFromHidUsage(keyUsage, keyVKey)) {
+        keys.clear();
+        return false;
+    }
+    keys.push_back(keyVKey);
+    return true;
 }
 
 DeviceCompatibility CheckDevice(uint16_t vendorId, uint16_t productId,
