@@ -6,6 +6,7 @@
 
 #include <windows.h>
 #include <objbase.h>
+#include <shlobj.h>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -26,6 +27,7 @@
 #include "../src/settings/SettingsWindow.h"
 #include "../src/settings/SettingsPages.h"
 #include "../src/overlay/OverlayWindow.h"
+#include "../src/tray/TrayIcon.h"
 #include "../lib/json.hpp"
 #include "KnobTests.h"
 
@@ -1068,6 +1070,65 @@ static void TestVoskDllAndPresenterControllerLifecycle() {
     ctrl.Shutdown();
 }
 
+// -----------------------------------------------------------------------------
+// Tray icon notification area promotion
+//
+// Regression test for "the tray icon does not show up on the taskbar": Explorer
+// stores ExecutablePath under HKCU\Control Panel\NotifyIconSettings in
+// known-folder GUID form for installed applications, but as a literal path for
+// development builds. Only the literal form used to match, so IsPromoted was
+// never set for an installed build and Windows 11 hid its icon in the overflow.
+// -----------------------------------------------------------------------------
+static void TestTrayNotifyIconExecutablePathResolution() {
+    // Literal path (development build) is returned unchanged.
+    {
+        std::wstring resolved;
+        EXPECT_TRUE(TrayIcon::ResolveNotifyIconExecutablePath(
+                        L"P:\\Projects\\virtual-overlay\\build\\Release\\virtual-overlay.exe", resolved),
+                    "a literal path resolves");
+        EXPECT_EQ(resolved,
+                  std::wstring(L"P:\\Projects\\virtual-overlay\\build\\Release\\virtual-overlay.exe"),
+                  "a literal path is returned unchanged");
+    }
+
+    // GUID form as Explorer writes it for an installed application.
+    const std::wstring programFilesX64 =
+        L"{6D809377-6AF0-444B-8957-A3773F02200E}\\VirtualOverlay\\virtual-overlay.exe";
+    const std::wstring programFilesX86 =
+        L"{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\\VirtualOverlay\\virtual-overlay.exe";
+
+    std::wstring resolved64;
+    EXPECT_TRUE(TrayIcon::ResolveNotifyIconExecutablePath(programFilesX64, resolved64),
+                "the Program Files (x64) GUID form resolves");
+    EXPECT_TRUE(resolved64.find(L'{') == std::wstring::npos,
+                "the resolved path no longer contains the GUID");
+    EXPECT_TRUE(resolved64.size() > 2 && resolved64[1] == L':',
+                "the resolved path is an absolute path");
+
+    std::wstring resolved86;
+    EXPECT_TRUE(TrayIcon::ResolveNotifyIconExecutablePath(programFilesX86, resolved86),
+                "the Program Files (x86) GUID form resolves");
+
+    // The exact bug: the literal path of the installed exe and the GUID form
+    // Explorer stored for it must compare equal after resolution.
+    wchar_t knownFolder[MAX_PATH] = {};
+    PWSTR folder64 = nullptr;
+    EXPECT_TRUE(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX64, 0, nullptr, &folder64)),
+                "FOLDERID_ProgramFilesX64 is available");
+    const std::wstring literal64 = std::wstring(folder64) + L"\\VirtualOverlay\\virtual-overlay.exe";
+    CoTaskMemFree(folder64);
+    EXPECT_TRUE(_wcsicmp(resolved64.c_str(), literal64.c_str()) == 0,
+                "the GUID form resolves back to the literal path of the installed exe");
+
+    // Malformed or unresolvable values are rejected instead of throwing.
+    std::wstring unused;
+    EXPECT_TRUE(!TrayIcon::ResolveNotifyIconExecutablePath(L"", unused), "an empty value is rejected");
+    EXPECT_TRUE(!TrayIcon::ResolveNotifyIconExecutablePath(L"{no closing brace", unused),
+                "a malformed GUID is rejected");
+    EXPECT_TRUE(!TrayIcon::ResolveNotifyIconExecutablePath(L"{00000000-0000-0000-0000-000000000000}\\x.exe", unused),
+                "an unknown known-folder GUID is rejected");
+}
+
 int main(int argc, char* argv[]) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -1138,6 +1199,8 @@ int main(int argc, char* argv[]) {
             TestSettingsTypographyAndDpiLayout);
     g_failed += RunKnobTests();
     RunTest("PresenterWindow layout, speech advancement & manual line seek", TestPresenterWindowAndControllerIntegration);
+    RunTest("Tray notification area executable path resolution",
+            TestTrayNotifyIconExecutablePathResolution);
     RunTest("Vosk DLL loading & PresenterController close/reopen lifecycle", TestVoskDllAndPresenterControllerLifecycle);
 
     std::printf("============================================\n");

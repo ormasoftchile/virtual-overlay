@@ -43,7 +43,7 @@ would relink the EXE and strip the signature.
 .\build.ps1 -SkipSign -UiAccess                      # 1. build EXE (uiAccess) + MSI, unsigned
 signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a build\Release\virtual-overlay.exe   # 2. sign the EXE
 cd installer                                        # 3. repackage the now-signed EXE
-wix build Package.wxs -arch x64 -ext WixToolset.Util.wixext -o VirtualOverlay.msi
+wix build Package.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o VirtualOverlay.msi
 cd ..
 signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a installer\VirtualOverlay.msi        # 4. sign the MSI
 ```
@@ -54,7 +54,7 @@ MSI to run it.
 ### Manual (from the installer/ directory)
 
 ```powershell
-wix build Package.wxs -arch x64 -ext WixToolset.Util.wixext -o VirtualOverlay.msi
+wix build Package.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o VirtualOverlay.msi
 ```
 
 ⚠️ The `-ext WixToolset.Util.wixext` flag is required. The build will fail without it.

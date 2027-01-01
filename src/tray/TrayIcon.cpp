@@ -4,6 +4,7 @@
 #include "../config/Defaults.h"
 #include "../config/Config.h"
 #include "../presenter/PresenterController.h"
+#include <objbase.h>
 #include <shlobj.h>
 
 #pragma comment(lib, "shell32.lib")
@@ -186,15 +187,58 @@ void TrayIcon::BuildContextMenu() {
 // In Windows 11, taskbar icons can be hidden in an overflow menu or completely suppressed
 // if "Hidden icon menu" is off. Marking IsPromoted = 1 ensures Windows 11 pins the icon
 // directly onto the visible taskbar next to the clock.
-static void PromoteInNotifyIconSettings() {
+//
+// Explorer stores ExecutablePath in two different forms:
+//   * development build : P:\Projects\virtual-overlay\build\Release\virtual-overlay.exe
+//   * installed build   : {6D809377-6AF0-444B-8957-A3773F02200E}\VirtualOverlay\virtual-overlay.exe
+//                        (FOLDERID_ProgramFilesX64 / FOLDERID_ProgramFilesX86 as a GUID)
+// Comparing the stored value against GetModuleFileNameW() only ever matches the
+// first form, which is why the installed application's icon stayed in the hidden
+// overflow area. Both sides are resolved to a full path before comparing.
+bool TrayIcon::ResolveNotifyIconExecutablePath(const std::wstring& stored, std::wstring& resolved) {
+    if (stored.empty()) {
+        return false;
+    }
+
+    if (stored[0] == L'{') {
+        const size_t close = stored.find(L'}');
+        if (close == std::wstring::npos) {
+            return false;
+        }
+
+        GUID folderId = {};
+        const std::wstring guidText = stored.substr(0, close + 1);
+        if (FAILED(CLSIDFromString(guidText.c_str(), &folderId))) {
+            return false;
+        }
+
+        PWSTR folderPath = nullptr;
+        if (FAILED(SHGetKnownFolderPath(folderId, 0, nullptr, &folderPath)) || !folderPath) {
+            return false;
+        }
+
+        // The remainder already starts with a backslash ("\VirtualOverlay\...").
+        resolved = folderPath;
+        CoTaskMemFree(folderPath);
+        resolved += stored.substr(close + 1);
+        return true;
+    }
+
+    resolved = stored;
+    return true;
+}
+
+static bool PromoteInNotifyIconSettings() {
     wchar_t currentExe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, currentExe, MAX_PATH);
+    const std::wstring currentExePath = currentExe;
 
     HKEY hRoot = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\NotifyIconSettings", 0, KEY_READ, &hRoot) != ERROR_SUCCESS) {
-        return;
+        return false;
     }
 
+    bool promoted = false;
     wchar_t subKeyName[256];
     DWORD index = 0;
     DWORD subKeyNameLen = 256;
@@ -202,15 +246,25 @@ static void PromoteInNotifyIconSettings() {
     while (RegEnumKeyExW(hRoot, index, subKeyName, &subKeyNameLen, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS) {
         HKEY hSub = nullptr;
         if (RegOpenKeyExW(hRoot, subKeyName, 0, KEY_READ | KEY_WRITE, &hSub) == ERROR_SUCCESS) {
-            wchar_t exePath[MAX_PATH] = {};
-            DWORD exePathSize = sizeof(exePath);
+            wchar_t storedValue[MAX_PATH * 2] = {};
+            DWORD storedSize = sizeof(storedValue);
             DWORD type = 0;
-            if (RegQueryValueExW(hSub, L"ExecutablePath", nullptr, &type, reinterpret_cast<LPBYTE>(exePath), &exePathSize) == ERROR_SUCCESS) {
-                if (_wcsicmp(exePath, currentExe) == 0) {
+            if (RegQueryValueExW(hSub, L"ExecutablePath", nullptr, &type,
+                                 reinterpret_cast<LPBYTE>(storedValue), &storedSize) == ERROR_SUCCESS &&
+                type == REG_SZ) {
+                std::wstring resolved;
+                if (TrayIcon::ResolveNotifyIconExecutablePath(storedValue, resolved) &&
+                    _wcsicmp(resolved.c_str(), currentExePath.c_str()) == 0) {
                     DWORD isPromoted = 1;
-                    RegSetValueExW(hSub, L"IsPromoted", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&isPromoted), sizeof(isPromoted));
-                    RegCloseKey(hSub);
-                    break;
+                    if (RegSetValueExW(hSub, L"IsPromoted", 0, REG_DWORD,
+                                       reinterpret_cast<const BYTE*>(&isPromoted),
+                                       sizeof(isPromoted)) == ERROR_SUCCESS) {
+                        promoted = true;
+                        LOG_INFO("Tray icon promoted to the visible notification area (NotifyIconSettings\\%ws)",
+                                 subKeyName);
+                    } else {
+                        LOG_WARN("Failed to set IsPromoted for NotifyIconSettings\\%ws", subKeyName);
+                    }
                 }
             }
             RegCloseKey(hSub);
@@ -218,20 +272,35 @@ static void PromoteInNotifyIconSettings() {
         index++;
         subKeyNameLen = 256;
     }
+
     RegCloseKey(hRoot);
+    return promoted;
 }
 
 bool TrayIcon::AddIcon() {
     if (!Shell_NotifyIconW(NIM_ADD, &m_nid)) {
-        DWORD err = GetLastError();
-        LOG_WARN("Shell_NotifyIcon NIM_ADD failed (attempt %d/%d): %lu",
-                 m_addRetryCount + 1, MAX_TRAY_RETRIES, err);
-        if (m_addRetryCount < MAX_TRAY_RETRIES) {
-            SetTimer(m_hParentWnd, TIMER_TRAY_RETRY, TRAY_RETRY_INTERVAL_MS, nullptr);
-        } else {
+        const DWORD err = GetLastError();
+
+        // The icon is already registered (for example after a shell restart we
+        // did not see). That is a success, not a failure.
+        if (err == ERROR_FILE_EXISTS) {
+            m_visible = true;
             KillTimer(m_hParentWnd, TIMER_TRAY_RETRY);
-            LOG_ERROR("Tray icon failed after %d retries — giving up", MAX_TRAY_RETRIES);
+            m_addRetryCount = 0;
+            PromoteInNotifyIconSettings();
+            LOG_INFO("Tray icon was already registered");
+            return true;
         }
+
+        ++m_addRetryCount;
+        const DWORD interval = (m_addRetryCount <= MAX_TRAY_RETRIES)
+                                   ? TRAY_RETRY_INTERVAL_MS
+                                   : TRAY_RETRY_SLOW_INTERVAL_MS;
+        LOG_WARN("Shell_NotifyIcon NIM_ADD failed (attempt %d, error %lu) - retrying in %lu ms",
+                 m_addRetryCount, err, interval);
+        // Never give up: the notification area is often not ready yet when the
+        // application is autostarted at logon.
+        SetTimer(m_hParentWnd, TIMER_TRAY_RETRY, interval, nullptr);
         return false;
     }
 
@@ -243,8 +312,12 @@ bool TrayIcon::AddIcon() {
         LOG_WARN("Failed to set tray icon version: %lu", GetLastError());
     }
 
-    // Ensure Windows 11 promotes icon to visible taskbar
-    PromoteInNotifyIconSettings();
+    // Ensure Windows 11 promotes icon to visible taskbar. Explorer creates the
+    // NotifyIconSettings entry lazily, so promote now and keep trying for a while.
+    m_promoteRetryCount = 0;
+    if (!PromoteInNotifyIconSettings()) {
+        SetTimer(m_hParentWnd, TIMER_TRAY_PROMOTE, TRAY_RETRY_INTERVAL_MS, nullptr);
+    }
 
     m_visible = true;
     LOG_INFO("Tray icon added successfully");
@@ -252,8 +325,20 @@ bool TrayIcon::AddIcon() {
 }
 
 void TrayIcon::Show() {
-    if (!m_initialized || m_visible) {
+    if (!m_initialized) {
         return;
+    }
+
+    if (m_visible) {
+        // The shell can drop an icon without telling us (Explorer restart, icon
+        // cache reset). NIM_MODIFY fails when the icon is no longer registered,
+        // which lets us re-add it instead of assuming it is still there.
+        if (Shell_NotifyIconW(NIM_MODIFY, &m_nid)) {
+            return;
+        }
+        LOG_WARN("Tray icon was lost by the shell; re-adding it");
+        m_visible = false;
+        m_addRetryCount = 0;
     }
 
     if (AddIcon()) {
@@ -266,21 +351,40 @@ void TrayIcon::Restore() {
         return;
     }
 
+    // The shell restarted and dropped every icon, so our bookkeeping no longer
+    // matches reality: the icon is gone even though m_visible still says true.
+    m_visible = false;
+    m_addRetryCount = 0;
+    m_promoteRetryCount = 0;
+
     if (AddIcon()) {
         LOG_INFO("Tray icon restored after shell restart");
     }
 }
 
 void TrayIcon::OnRetryTimer() {
-    m_addRetryCount++;
-    LOG_INFO("Retrying tray icon add (attempt %d/%d)", m_addRetryCount, MAX_TRAY_RETRIES);
+    LOG_INFO("Retrying tray icon add (attempt %d)", m_addRetryCount + 1);
     AddIcon();
+}
+
+void TrayIcon::OnPromoteTimer() {
+    ++m_promoteRetryCount;
+    if (PromoteInNotifyIconSettings() || m_promoteRetryCount >= MAX_PROMOTE_RETRIES) {
+        KillTimer(m_hParentWnd, TIMER_TRAY_PROMOTE);
+        LOG_DEBUG("Stopped retrying notification area promotion (succeeded=%d, attempts=%d)",
+                  m_promoteRetryCount < MAX_PROMOTE_RETRIES, m_promoteRetryCount);
+    }
 }
 
 void TrayIcon::Hide() {
     if (!m_initialized || !m_visible) {
         return;
     }
+
+    KillTimer(m_hParentWnd, TIMER_TRAY_RETRY);
+    KillTimer(m_hParentWnd, TIMER_TRAY_PROMOTE);
+    m_addRetryCount = 0;
+    m_promoteRetryCount = 0;
 
     Shell_NotifyIconW(NIM_DELETE, &m_nid);
     m_visible = false;
