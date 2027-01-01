@@ -81,6 +81,17 @@ enum class FlipCursorMode {
                  // config compatibility)
 };
 
+// LCTECH rotary knob (physical virtual desktop controller) settings.
+// Explicit opt-in: no hardware programming happens while enabled == false.
+struct KnobConfig {
+    bool enabled = false;
+    std::wstring counterClockwise = L"Ctrl+Win+Left";  // previous virtual desktop
+    std::wstring push = L"Win+Shift+S";                // Snipping Tool
+    std::wstring clockwise = L"Ctrl+Win+Right";        // next virtual desktop
+
+    bool operator==(const KnobConfig&) const = default;
+};
+
 // Per-monitor horizontal flip (teleprompter mirror) settings
 struct FlipConfig {
     bool enabled = false;
@@ -163,6 +174,7 @@ struct AppConfig {
     GeneralConfig general;
     OverlayConfig overlay;
     FlipConfig flip;
+    KnobConfig knob;
     PresenterConfig presenter;
     // Per-monitor feature toggles (flip, watermark opt-out), keyed by stable ID
     MonitorSettingsMap monitors;

@@ -14,6 +14,8 @@ A lightweight Windows utility that displays an overlay showing your current virt
 - **Multi-monitor** - Works across all displays
 - **Keyboard Shortcut** - Toggle visibility with Ctrl+Shift+D
 - **Desktop Names** - Shows custom names from Windows Settings
+- **LCTECH Rotary Knob** - Optional: programs a USB rotary knob (LCKEY) as a
+  physical virtual-desktop controller; re-applies itself after every KVM switch
 
 ## Installation
 

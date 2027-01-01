@@ -46,6 +46,11 @@ public:
     void OnSettingsChanged();
     void OnDesktopPollTimer();
 
+    // LCTECH rotary knob: native device lifecycle events from the window proc
+    void OnDeviceChange(WPARAM wParam, LPARAM lParam);
+    bool OnPowerBroadcast(WPARAM wParam);
+    void OnKnobStatusChanged();
+
     // Overlay event handler
     void OnDesktopSwitched(int desktopIndex, const std::wstring& desktopName);
     void OnToggleOverlay();

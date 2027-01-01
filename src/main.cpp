@@ -8,6 +8,7 @@
 #include "utils/Logger.h"
 #include "config/Config.h"
 #include "display/FlipManager.h"
+#include "knob/KnobProvisioner.h"
 #include "presenter/PresenterController.h"
 #include "tray/TrayIcon.h"
 
@@ -224,6 +225,22 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
         case WM_DISPLAYCHANGE:
             VirtualOverlay::App::Instance().OnDisplayChange();
+            return 0;
+
+        case WM_DEVICECHANGE:
+            // HID interface arrival/removal for the LCTECH rotary knob
+            VirtualOverlay::App::Instance().OnDeviceChange(wParam, lParam);
+            return TRUE;
+
+        case WM_POWERBROADCAST:
+            // Re-provision the rotary knob after system resume
+            if (VirtualOverlay::App::Instance().OnPowerBroadcast(wParam)) {
+                return TRUE;
+            }
+            break;
+
+        case VirtualOverlay::Knob::WM_APP_KNOB_STATUS:
+            VirtualOverlay::App::Instance().OnKnobStatusChanged();
             return 0;
 
         case WM_SETTINGCHANGE:

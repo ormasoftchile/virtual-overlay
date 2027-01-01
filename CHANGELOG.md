@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-31
+
+### Added
+- **LCTECH rotary knob support** - New Settings → **Knob** tab programs a
+  compatible USB rotary knob (product `LCKEY`, VID `0x1189`/PID `0x8890`) as a
+  physical virtual-desktop controller: turn counter-clockwise for the previous
+  desktop, push for the Snipping Tool, turn clockwise for the next desktop. The
+  device configuration is volatile, so Virtual Overlay re-applies it on startup,
+  USB reconnect, system resume and settings changes - the intended use is a knob
+  that loses its bindings on every KVM switch. Opt-in and disabled by default,
+  with editable shortcuts, live connection/programming status, explicit
+  *Reapply* and *Restore factory* actions, and a 33-test suite that runs against
+  a fake HID transport (no hardware needed). Protocol notes and the manual
+  acceptance checklist live in `docs/lctech-knob.md` and
+  `docs/lctech-knob-acceptance.md`; all 8 physical acceptance steps passed on
+  2026-12-31, including the factory media-key payloads (volume down / mute /
+  volume up).
+
 ## [1.1.0] - 2026-10-13
 
 ### Added
@@ -80,7 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows 10 (1803+)
 - Windows 11 (all versions including 24H2 preview builds)
 
-[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/ormasoftchile/virtual-overlay/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.4.0
 [1.3.1]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.1
 [1.3.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.3.0
 [1.2.0]: https://github.com/ormasoftchile/virtual-overlay/releases/tag/v1.2.0

@@ -15,6 +15,7 @@ enum class SettingsTab {
     Overlay,
     Flip,
     Presenter,
+    Knob,
     About
 };
 
@@ -35,6 +36,12 @@ public:
     void SetApplyCallback(SettingsAppliedCallback callback) { m_applyCallback = callback; }
 
     void PreviewOverlay();
+
+    // LCTECH rotary knob: persist current edits, then re-provision now.
+    void OnKnobReapply();
+
+    // Refreshes the knob status lines when the provisioner reports a change.
+    void OnKnobStatusChanged();
 
 private:
     SettingsWindow();
@@ -80,6 +87,7 @@ private:
     HWND m_hPageOverlay = nullptr;
     HWND m_hPageFlip = nullptr;
     HWND m_hPagePresenter = nullptr;
+    HWND m_hPageKnob = nullptr;
     HWND m_hPageAbout = nullptr;
 
     struct ControlLayout {

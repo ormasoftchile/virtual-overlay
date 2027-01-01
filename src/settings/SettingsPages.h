@@ -58,9 +58,24 @@ constexpr int IDC_PRES_PASTE_SCRIPT = 615;
 constexpr int IDC_PRES_LOAD_FILE = 616;
 constexpr int IDC_PRES_RESET_POS = 617;
 
+constexpr int IDC_KNOB_ENABLE = 700;
+constexpr int IDC_KNOB_CCW_LABEL = 701;
+constexpr int IDC_KNOB_CCW_EDIT = 702;
+constexpr int IDC_KNOB_PUSH_LABEL = 703;
+constexpr int IDC_KNOB_PUSH_EDIT = 704;
+constexpr int IDC_KNOB_CW_LABEL = 705;
+constexpr int IDC_KNOB_CW_EDIT = 706;
+constexpr int IDC_KNOB_CONN_STATUS = 707;
+constexpr int IDC_KNOB_PROG_STATUS = 708;
+constexpr int IDC_KNOB_REAPPLY = 709;
+constexpr int IDC_KNOB_RESTORE = 710;
+constexpr int IDC_KNOB_HINT = 711;
+
 constexpr int IDC_ABOUT_VERSION = 500;
 constexpr int IDC_ABOUT_GITHUB = 501;
 constexpr int IDC_ABOUT_AUTHOR = 502;
+
+namespace Knob { struct KnobStatus; }
 
 class SettingsPages {
 public:
@@ -68,17 +83,23 @@ public:
     static HWND CreateOverlayPage(HWND hParent, HINSTANCE hInstance, const RECT& rcPage);
     static HWND CreateFlipPage(HWND hParent, HINSTANCE hInstance, const RECT& rcPage);
     static HWND CreatePresenterPage(HWND hParent, HINSTANCE hInstance, const RECT& rcPage);
+    static HWND CreateKnobPage(HWND hParent, HINSTANCE hInstance, const RECT& rcPage);
     static HWND CreateAboutPage(HWND hParent, HINSTANCE hInstance, const RECT& rcPage);
 
     static void LoadGeneralSettings(HWND hPage, const GeneralConfig& config);
     static void LoadOverlaySettings(HWND hPage, const OverlayConfig& config, const MonitorSettingsMap& monitors);
     static void LoadFlipSettings(HWND hPage, const FlipConfig& config, const MonitorSettingsMap& monitors);
     static void LoadPresenterSettings(HWND hPage, const PresenterConfig& config);
+    static void LoadKnobSettings(HWND hPage, const KnobConfig& config);
 
     static void SaveGeneralSettings(HWND hPage, GeneralConfig& config);
     static void SaveOverlaySettings(HWND hPage, OverlayConfig& config, MonitorSettingsMap& monitors);
     static void SaveFlipSettings(HWND hPage, FlipConfig& config, MonitorSettingsMap& monitors);
     static void SavePresenterSettings(HWND hPage, PresenterConfig& config);
+    static void SaveKnobSettings(HWND hPage, KnobConfig& config);
+
+    // Refreshes the connection/programming status lines of the knob page.
+    static void UpdateKnobStatus(HWND hPage, const Knob::KnobStatus& status);
 
 private:
     static HWND CreateLabel(HWND hParent, HINSTANCE hInstance, int id, const wchar_t* text, int x, int y, int w, int h);

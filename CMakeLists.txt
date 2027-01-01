@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(virtual-overlay VERSION 1.3.1 LANGUAGES CXX)
+project(virtual-overlay VERSION 1.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,8 @@ set(COMMON_LIBS
     comdlg32.lib
     shlwapi.lib
     runtimeobject.lib
+    hid.lib
+    setupapi.lib
 )
 
 # Link Windows SDK libraries
@@ -120,6 +122,7 @@ endif()
 # Deterministic unit & integration test runner
 add_executable(virtual-overlay-tests
     tests/PresenterTests.cpp
+    tests/KnobTests.cpp
     ${CORE_SOURCES}
 )
 
@@ -167,4 +170,5 @@ enable_testing()
 add_test(NAME vosk-runtime COMMAND virtual-overlay-tests --vosk-runtime-only)
 add_test(NAME presenter COMMAND virtual-overlay-tests)
 add_test(NAME settings COMMAND virtual-overlay-tests --settings-only)
+add_test(NAME knob COMMAND virtual-overlay-tests --knob-only)
 add_test(NAME watermark COMMAND virtual-overlay-tests --watermark-only)

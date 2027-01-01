@@ -27,12 +27,15 @@
 #include "../src/settings/SettingsPages.h"
 #include "../src/overlay/OverlayWindow.h"
 #include "../lib/json.hpp"
+#include "KnobTests.h"
 
 namespace fs = std::filesystem;
 using namespace VirtualOverlay;
 
-static int g_passed = 0;
-static int g_failed = 0;
+// Shared pass/fail tallies. Defined here and declared extern in KnobTests.cpp
+// so the knob suite reports into the same counters as the rest of the runner.
+int g_passed = 0;
+int g_failed = 0;
 
 #define EXPECT_TRUE(cond, msg)                                                        \
     do {                                                                              \
@@ -901,11 +904,12 @@ static void TestSettingsTypographyAndDpiLayout() {
                       "tabs and footer buttons share the same font");
         }
 
-        for (int tabIndex = 0; tabIndex < 5; ++tabIndex) {
+        for (int tabIndex = 0; tabIndex < 6; ++tabIndex) {
             HWND page = SelectSettingsPage(window, tabIndex);
             EXPECT_TRUE(page != nullptr, "each settings tab is accessible");
             constexpr int pageControls[] = {
-                IDC_GEN_START_WINDOWS, IDC_OVL_ENABLE, IDC_FLIP_ENABLE, IDC_PRES_ENABLE, IDC_ABOUT_VERSION
+                IDC_GEN_START_WINDOWS, IDC_OVL_ENABLE, IDC_FLIP_ENABLE, IDC_PRES_ENABLE,
+                IDC_KNOB_ENABLE, IDC_ABOUT_VERSION
             };
             EXPECT_TRUE(GetDlgItem(page, pageControls[tabIndex]) != nullptr, "selected tab shows the correct page");
             RECT pageClient = {};
@@ -1078,6 +1082,12 @@ int main(int argc, char* argv[]) {
         CoUninitialize();
         return (g_failed == 0) ? 0 : 1;
     }
+    if (argc == 2 && std::string(argv[1]) == "--knob-only") {
+        g_failed += RunKnobTests();
+        std::printf("Passed: %d | Failed: %d\n", g_passed, g_failed);
+        CoUninitialize();
+        return (g_failed == 0) ? 0 : 1;
+    }
     if (argc == 2 && std::string(argv[1]) == "--settings-only") {
         RunTest("Settings native typography, control fit, DPI changes, and unsaved state",
                 TestSettingsTypographyAndDpiLayout);
@@ -1126,6 +1136,7 @@ int main(int argc, char* argv[]) {
     RunTest("Persistent watermark lifecycle and monitor policy", TestPersistentWatermarkLifecycle);
     RunTest("Settings native typography, control fit, DPI changes, and unsaved state",
             TestSettingsTypographyAndDpiLayout);
+    g_failed += RunKnobTests();
     RunTest("PresenterWindow layout, speech advancement & manual line seek", TestPresenterWindowAndControllerIntegration);
     RunTest("Vosk DLL loading & PresenterController close/reopen lifecycle", TestVoskDllAndPresenterControllerLifecycle);
 

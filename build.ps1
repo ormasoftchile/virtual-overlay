@@ -10,6 +10,12 @@
     Skip code signing (useful for local dev builds). Signed builds are marked
     uiAccess and only run once installed (Program Files); -SkipSign builds are
     not, so they run straight from build\.
+
+.PARAMETER UiAccess
+    Force the uiAccess="true" manifest even when -SkipSign is used. Use this
+    when you sign the artifacts yourself: the EXE must carry uiAccess so the
+    teleprompter mirror can sit above the Start menu / Task View. Such a build
+    does NOT run from build\ until it is signed and installed in Program Files.
  
 .PARAMETER SkipInstaller
     Skip building the MSI installer.
@@ -26,10 +32,12 @@
 .EXAMPLE
     .\build.ps1                      # Build + sign everything
     .\build.ps1 -SkipSign            # Build only, no signing
+    .\build.ps1 -SkipSign -UiAccess  # Build unsigned but uiAccess-ready, for manual signing
     .\build.ps1 -SkipInstaller       # Build EXE + sign, skip MSI
 #>
 param(
     [switch]$SkipSign,
+    [switch]$UiAccess,
     [switch]$SkipInstaller,
     [string]$Config = "Release",
     [string]$Generator,
@@ -140,9 +148,13 @@ if (Test-Path $cacheFile) {
  
 # Signed builds get uiAccess (mirror covers Start menu/Task View); Windows only
 # runs such an EXE when signed and installed in Program Files, so unsigned dev
-# builds stay without it and keep running from build\.
-$uiAccess = if ($SkipSign) { "OFF" } else { "ON" }
-& $cmake -B build -G $Generator -A x64 "-DVO_UIACCESS=$uiAccess"
+# builds stay without it and keep running from build\. -UiAccess forces it on
+# for builds that will be signed manually afterwards.
+$uiAccessValue = if ($UiAccess -or -not $SkipSign) { "ON" } else { "OFF" }
+if ($SkipSign -and $UiAccess) {
+    Write-Host "uiAccess: ON (unsigned) - the EXE will not launch from build\ until it is signed and installed in Program Files" -ForegroundColor Yellow
+}
+& $cmake -B build -G $Generator -A x64 "-DVO_UIACCESS=$uiAccessValue"
 if ($LASTEXITCODE -ne 0) { Write-Error "cmake generate failed"; exit $LASTEXITCODE }
  
 Write-Host "`n=== Building $Config ===" -ForegroundColor Cyan
@@ -192,6 +204,7 @@ if (-not $SkipInstaller) {
     $wixArgs = @(
         "build"
         "Package.wxs"
+        "-arch", "x64"
         "-ext", "WixToolset.Util.wixext"
         "-o", "VirtualOverlay.msi"
     )
@@ -216,3 +229,6 @@ Write-Host "  EXE: $ExePath"
 if (-not $SkipInstaller -and (Test-Path $MsiPath)) { Write-Host "  MSI: $MsiPath" }
 if (-not $SkipInstaller) { Write-Host "  Runtime source information: $VoskSourcesPath" }
 if ($SkipSign) { Write-Host "  (unsigned)" -ForegroundColor Yellow }
+if ($SkipSign -and $UiAccess) {
+    Write-Host "  (uiAccess=true: sign the EXE first, then the MSI, then install the MSI)" -ForegroundColor Yellow
+}
